@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/settings_experimental.h"
 
+#include "api/api_send_progress.h"
 #include "base/options.h"
 #include "boxes/moderate_messages_box.h"
 #include "chat_helpers/stickers_list_widget.h"
@@ -456,6 +457,12 @@ PreviewRow SetupExperimental(
 		std::vector<const char*> options;
 	};
 	auto categories = std::vector<Category>{
+		{
+			u"MataGram"_q,
+			{
+				Api::kOptionMataGhostTyping,
+			}
+		},
 		{
 			u"Chats"_q,
 			{

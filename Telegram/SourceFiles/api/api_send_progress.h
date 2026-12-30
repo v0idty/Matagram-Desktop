@@ -18,6 +18,8 @@ class Session;
 
 namespace Api {
 
+extern const char kOptionMataGhostTyping[];
+
 enum class SendProgressType {
 	Typing,
 	RecordVideo,

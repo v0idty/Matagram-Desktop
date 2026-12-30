@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_send_progress.h"
 
 #include "apiwrap.h"
+#include "base/options.h"
 #include "base/unixtime.h"
 #include "data/data_peer.h"
 #include "data/data_peer_values.h"
@@ -23,7 +24,16 @@ constexpr auto kSendMySpeakingInterval = 3 * crl::time(1000);
 constexpr auto kSendMyTypingInterval = 5 * crl::time(1000);
 constexpr auto kSendTypingsToOfflineFor = TimeId(30);
 
+base::options::toggle OptionMataGhostTyping({
+	.id = kOptionMataGhostTyping,
+	.name = "MataGram: hide typing",
+	.description = "Others won't see that you are typing, "
+		"recording or uploading.",
+});
+
 } // namespace
+
+const char kOptionMataGhostTyping[] = "mata-ghost-typing";
 
 SendProgressManager::SendProgressManager(not_null<Main::Session*> session)
 : _session(session)
@@ -109,7 +119,9 @@ bool SendProgressManager::updated(const Key &key, bool doing) {
 }
 
 void SendProgressManager::send(const Key &key, int progress) {
-	if (skipRequest(key)) {
+	if ((OptionMataGhostTyping.value()
+			&& key.type != SendProgressType::Speaking)
+		|| skipRequest(key)) {
 		return;
 	}
 	using Type = SendProgressType;
