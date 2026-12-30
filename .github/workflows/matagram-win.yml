@@ -1,0 +1,114 @@
+name: MataGram Windows
+
+on:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Free disk space
+        shell: pwsh
+        run: |
+          Remove-Item "C:\Android", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "C:\ghcup", "C:\vcpkg", "C:\Program Files\LLVM" -Recurse -Force -ErrorAction SilentlyContinue
+          exit 0
+
+      - name: Prepare directories
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Clone
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          path: TBuild\tdesktop
+
+      - name: First set up
+        shell: bash
+        run: |
+          SRC="$TBUILD/tdesktop"
+          SDK="$(grep "SDK version" $SRC/docs/building-win.md | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+          echo "CACHE_KEY=$(sha256sum $SRC/Telegram/build/prepare/prepare.py | awk '{ print $1 }')-$SDK" >> $GITHUB_ENV
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+          git config --global user.email "you@example.com"
+          git config --global user.name "MataGram CI"
+
+      - name: MSVC command prompt
+        uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: '14.44'
+
+      - name: NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Restore ThirdParty cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: mata-third-party-${{ env.CACHE_KEY }}-${{ github.run_id }}
+          restore-keys: mata-third-party-${{ env.CACHE_KEY }}-
+
+      - name: Restore libraries cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: mata-libs-${{ env.CACHE_KEY }}-${{ github.run_id }}
+          restore-keys: mata-libs-${{ env.CACHE_KEY }}-
+
+      - name: Libraries
+        timeout-minutes: 300
+        run: |
+          set CARGO_INCREMENTAL=0
+          %TBUILD%\tdesktop\Telegram\build\prepare\win.bat skip-release silent
+
+      # Saved even after a failure, so the next run continues where this one stopped.
+      - name: Save ThirdParty cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: mata-third-party-${{ env.CACHE_KEY }}-${{ github.run_id }}
+
+      - name: Save libraries cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: mata-libs-${{ env.CACHE_KEY }}-${{ github.run_id }}
+
+      - name: Build
+        env:
+          API_ID: ${{ secrets.API_ID }}
+          API_HASH: ${{ secrets.API_HASH }}
+        run: |
+          cd %TBUILD%\tdesktop\Telegram
+          set "API=-D TDESKTOP_API_TEST=ON"
+          if defined API_ID set "API=-D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%"
+          call configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
+          cmake --build ..\out --config Debug --parallel
+
+      - name: Collect exe
+        run: |
+          mkdir artifact
+          move %TBUILD%\tdesktop\out\Debug\Telegram.exe artifact\
+
+      - name: Upload exe
+        uses: actions/upload-artifact@v7
+        with:
+          name: MataGram-Windows-x64
+          path: artifact\
+          retention-days: 7
