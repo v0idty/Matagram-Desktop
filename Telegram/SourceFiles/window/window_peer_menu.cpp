@@ -313,6 +313,7 @@ private:
 	void fillSearchResultMenuActions();
 	void fillMonoforumPeerActions();
 
+	void addJumpToBeginning();
 	void addHidePromotion();
 	void addTogglePin();
 	void addToggleMuteSubmenu(bool addSeparator);
@@ -523,6 +524,20 @@ Filler::Filler(
 , _sublist(request.key.sublist())
 , _addAction(addAction)
 , _restartBot(std::move(restartBot)) {
+}
+
+void Filler::addJumpToBeginning() {
+	if (!_peer || _topic || _sublist || _peer->isForum()) {
+		return;
+	}
+	const auto controller = _controller;
+	const auto peerId = _peer->id;
+	_addAction(u"В начало чата"_q, [=] {
+		controller->showPeerHistory(
+			peerId,
+			Window::SectionShow::Way::Forward,
+			MsgId(1));
+	}, &st::menuIconShowInChat);
 }
 
 void Filler::addHidePromotion() {
@@ -2009,6 +2024,7 @@ void Filler::fillSearchResultMenuActions() {
 }
 
 void Filler::fillHistoryActions() {
+	addJumpToBeginning();
 	addToggleMuteSubmenu(true);
 	addCreateTopic();
 	addInfo();
