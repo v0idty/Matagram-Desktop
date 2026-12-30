@@ -11,6 +11,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
 
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QStandardPaths>
+#include <QtGui/QPainterPath>
+
 #include <cmath>
 
 namespace Ui {
@@ -29,7 +34,118 @@ constexpr auto kCard2Radius = 0.16; // Tunable. Even less rounded.
 constexpr auto kCard2Opacity = 0.3; // Tunable.
 constexpr auto kGap = 0.02; // Tunable.
 
+constexpr auto kMataShapes = 10;
+int MataShapeValue = -1;
+
+[[nodiscard]] QString MataShapePath() {
+	return QStandardPaths::writableLocation(
+		QStandardPaths::AppConfigLocation) + u"/mata_avatar_shape"_q;
+}
+
+// Same order and geometry as MaterialGramShapes in the Android client.
+[[nodiscard]] QPainterPath MataPath(int shape, float64 size) {
+	auto path = QPainterPath();
+	const auto r = size / 2.;
+	const auto pi = 3.14159265358979323846;
+	const auto lobes = [&](int n, float64 amp, float64 sharp, float64 rot) {
+		for (auto i = 0; i != 360; ++i) {
+			const auto a = 2 * pi * i / 360;
+			const auto bump = std::pow(
+				(1. + std::cos(n * (a - rot * pi / 180))) / 2.,
+				sharp);
+			const auto k = r * (1. - amp + amp * bump);
+			const auto point = QPointF(r + k * std::cos(a), r + k * std::sin(a));
+			i ? path.lineTo(point) : path.moveTo(point);
+		}
+		path.closeSubpath();
+	};
+	const auto polygon = [&](int n, float64 k) {
+		const auto vertex = [&](int i) {
+			const auto a = -pi / 2 + 2 * pi * i / n;
+			return QPointF(r + k * std::cos(a), r + k * std::sin(a));
+		};
+		for (auto i = 0; i != n; ++i) {
+			const auto v = vertex(i);
+			const auto from = v + (vertex(i + n - 1) - v) * 0.2;
+			const auto to = v + (vertex(i + 1) - v) * 0.2;
+			i ? path.lineTo(from) : path.moveTo(from);
+			path.quadTo(v, to);
+		}
+		path.closeSubpath();
+	};
+	const auto p = [&](float64 x, float64 y) {
+		return QPointF(x * size, y * size);
+	};
+	switch (shape) {
+	case 1: path.addRoundedRect(0, 0, size, size, size * .3, size * .3); break;
+	case 2: path.addRoundedRect(0, 0, size, size, size * .02, size * .02); break;
+	case 3: lobes(9, .10, 1., -90); break;
+	case 4: lobes(4, .17, 1., 45); break;
+	case 5: lobes(12, .16, 3., -90); break;
+	case 6: lobes(8, .15, 2., -90); break;
+	case 7: polygon(5, r * .98); break;
+	case 8: polygon(6, r); break;
+	case 9:
+		path.moveTo(p(.5, .92));
+		path.cubicTo(p(.05, .58), p(-.02, .30), p(.18, .14));
+		path.cubicTo(p(.33, .02), p(.48, .12), p(.5, .28));
+		path.cubicTo(p(.52, .12), p(.67, .02), p(.82, .14));
+		path.cubicTo(p(1.02, .30), p(.95, .58), p(.5, .92));
+		path.closeSubpath();
+		break;
+	default: path.addEllipse(0, 0, size, size); break;
+	}
+	return path;
+}
+
+[[nodiscard]] QImage MataMask(QImage image, int shape) {
+	auto mask = QImage(image.size(), QImage::Format_ARGB32_Premultiplied);
+	mask.fill(Qt::transparent);
+	{
+		auto p = QPainter(&mask);
+		auto hq = PainterHighQualityEnabler(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(Qt::white);
+		p.drawPath(MataPath(shape, image.width()));
+	}
+	image = std::move(image).convertToFormat(
+		QImage::Format_ARGB32_Premultiplied);
+	const auto ratio = image.devicePixelRatio();
+	image.setDevicePixelRatio(1.);
+	{
+		auto p = QPainter(&image);
+		p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+		p.drawImage(0, 0, mask);
+	}
+	image.setDevicePixelRatio(ratio);
+	return image;
+}
+
 } // namespace
+
+int MataAvatarShape() {
+	if (MataShapeValue < 0) {
+		auto file = QFile(MataShapePath());
+		const auto value = file.open(QIODevice::ReadOnly)
+			? file.readAll().toInt()
+			: 0;
+		MataShapeValue = (value >= 0 && value < kMataShapes) ? value : 0;
+	}
+	return MataShapeValue;
+}
+
+void SetMataAvatarShape(int shape) {
+	if (shape < 0 || shape >= kMataShapes) {
+		return;
+	}
+	MataShapeValue = shape;
+	QDir().mkpath(QStandardPaths::writableLocation(
+		QStandardPaths::AppConfigLocation));
+	auto file = QFile(MataShapePath());
+	if (file.open(QIODevice::WriteOnly)) {
+		file.write(QByteArray::number(shape));
+	}
+}
 
 float64 ForumUserpicRadiusMultiplier() {
 	return 0.3;
@@ -142,7 +258,10 @@ void ValidateUserpicCache(
 	const auto full = QSize(size, size);
 	const auto version = style::PaletteVersion();
 	const auto shapeValue = static_cast<uint32>(shape) & 3;
+	const auto mata = (shape == PeerUserpicShape::Circle
+		|| shape == PeerUserpicShape::Auto) ? MataAvatarShape() : 0;
 	const auto regenerate = (view.cached.size() != QSize(size, size))
+		|| (view.mata != mata)
 		|| (view.shape != shapeValue)
 		|| (cloud && !view.empty.null())
 		|| (empty && empty != view.empty.get())
@@ -152,6 +271,7 @@ void ValidateUserpicCache(
 	}
 	view.empty = empty;
 	view.shape = shapeValue;
+	view.mata = mata;
 	view.paletteVersion = version;
 
 	if (cloud) {
@@ -167,6 +287,8 @@ void ValidateUserpicCache(
 				Images::CornersMask(size
 					* Ui::ForumUserpicRadiusMultiplier()
 					/ style::DevicePixelRatio()));
+		} else if (mata) {
+			view.cached = MataMask(std::move(view.cached), mata);
 		} else {
 			view.cached = Images::Circle(std::move(view.cached));
 		}
@@ -187,6 +309,10 @@ void ValidateUserpicCache(
 				size,
 				size,
 				size * Ui::ForumUserpicRadiusMultiplier());
+		} else if (mata) {
+			empty->paintRounded(p, 0, 0, size, size, 0);
+			p.end();
+			view.cached = MataMask(std::move(view.cached), mata);
 		} else {
 			empty->paintCircle(p, 0, 0, size, size);
 		}

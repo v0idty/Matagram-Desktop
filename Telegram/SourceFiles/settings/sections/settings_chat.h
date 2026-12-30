@@ -24,6 +24,7 @@ class VerticalLayout;
 namespace Settings {
 
 [[nodiscard]] Type ChatId();
+[[nodiscard]] Type MataId();
 
 void SetupDefaultThemes(
 	not_null<Window::Controller*> window,

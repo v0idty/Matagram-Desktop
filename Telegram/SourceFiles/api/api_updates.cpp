@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "base/options.h"
 #include "api/api_updates.h"
 
 #include "api/api_agent_providers.h"
@@ -86,6 +87,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 
 namespace Api {
+
+base::options::toggle OptionMataGhostOnline({
+	.id = "mata-ghost-online",
+	.name = "MataGram: hide online status",
+});
 namespace {
 
 constexpr auto kChannelGetDifferenceLimit = 100;
@@ -1222,6 +1228,9 @@ void Updates::updateOnline(crl::time lastNonIdleTime, bool gotOtherOffline) {
 		}
 	}
 	auto ms = crl::now();
+	if (OptionMataGhostOnline.value()) {
+		isOnline = false;
+	}
 	if (isOnline != _lastWasOnline
 		|| (isOnline && _lastSetOnline + config.onlineUpdatePeriod <= ms)
 		|| (isOnline && gotOtherOffline)) {

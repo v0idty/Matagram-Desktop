@@ -8,7 +8,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/sections/settings_chat.h"
 
 #include "base/platform/base_platform_info.h"
+#include "api/api_send_progress.h"
+#include "base/options.h"
 #include "base/timer_rpl.h"
+#include "data/data_histories.h"
 #include "boxes/peers/edit_peer_color_box.h"
 #include "boxes/abstract_box.h"
 #include "boxes/background_box.h"
@@ -64,6 +67,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
+#include "ui/userpic_view.h"
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
@@ -1422,6 +1426,72 @@ void BuildSupportSection(SectionBuilder &builder) {
 	builder.addSkip();
 }
 
+void BuildMataAvatarShapeSection(SectionBuilder &builder) {
+	builder.add([](const WidgetContext &ctx) {
+		const auto container = ctx.container.get();
+		Ui::AddSkip(container);
+		Ui::AddSubsectionTitle(
+			container,
+			rpl::single(u"Форма аватарок"_q));
+		const auto group = std::make_shared<Ui::RadiobuttonGroup>(
+			Ui::MataAvatarShape());
+		const auto names = {
+			u"Круг"_q, u"Скруглённый квадрат"_q, u"Квадрат"_q,
+			u"Печенье"_q, u"Клевер"_q, u"Вспышка"_q, u"Солнце"_q,
+			u"Пятиугольник"_q, u"Шестиугольник"_q, u"Сердце"_q,
+		};
+		auto value = 0;
+		for (const auto &name : names) {
+			container->add(
+				object_ptr<Ui::Radiobutton>(
+					container,
+					group,
+					value++,
+					name,
+					st::settingsSendType),
+				st::settingsSendTypePadding);
+		}
+		group->setChangedCallback([=](int shape) {
+			Ui::SetMataAvatarShape(shape);
+			container->window()->update();
+		});
+		Ui::AddSkip(container);
+		Ui::AddDivider(container);
+		return SectionBuilder::WidgetToAdd{};
+	});
+}
+
+void AddMataToggle(
+		not_null<Ui::VerticalLayout*> container,
+		const QString &text,
+		const char *id) {
+	auto &option = base::options::lookup<bool>(id);
+	container->add(object_ptr<Ui::SettingsButton>(
+		container,
+		rpl::single(text),
+		st::settingsButtonNoIcon
+	))->toggleOn(
+		rpl::single(option.value())
+	)->toggledChanges(
+	) | rpl::on_next([&option](bool value) {
+		option.set(value);
+	}, container->lifetime());
+}
+
+void BuildMataGhostSection(SectionBuilder &builder) {
+	builder.add([](const WidgetContext &ctx) {
+		const auto container = ctx.container.get();
+		Ui::AddSkip(container);
+		AddMataToggle(container, u"Режим призрака (не в сети)"_q, "mata-ghost-online");
+		AddMataToggle(container, u"Не читать"_q, Data::kOptionMataGhostRead);
+		AddMataToggle(container, u"Не печатать"_q, Api::kOptionMataGhostTyping);
+		AddMataToggle(container, u"Не читать истории"_q, "mata-ghost-stories");
+		AddMataToggle(container, u"Убрать рекламу в каналах и ботах"_q, "mata-no-ads");
+		Ui::AddSkip(container);
+		return SectionBuilder::WidgetToAdd{};
+	});
+}
+
 void BuildChatSectionContent(SectionBuilder &builder) {
 	BuildThemeOptionsSection(builder);
 	BuildThemeSettingsSection(builder);
@@ -1439,6 +1509,111 @@ void BuildChatSectionContent(SectionBuilder &builder) {
 	BuildSensitiveContentSection(builder);
 	BuildArchiveSection(builder);
 	BuildSupportSection(builder);
+}
+
+class MataAppearance : public Section<MataAppearance> {
+public:
+	MataAppearance(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller);
+
+	[[nodiscard]] rpl::producer<QString> title() override;
+
+};
+
+class MataGhost : public Section<MataGhost> {
+public:
+	MataGhost(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller);
+
+	[[nodiscard]] rpl::producer<QString> title() override;
+
+};
+
+class Mata : public Section<Mata> {
+public:
+	Mata(QWidget *parent, not_null<Window::SessionController*> controller);
+
+	[[nodiscard]] rpl::producer<QString> title() override;
+
+};
+
+const auto kMataAppearanceMeta = BuildHelper({
+	.id = MataAppearance::Id(),
+	.parentId = Mata::Id(),
+	.title = &tr::lng_mata_appearance,
+	.icon = &st::menuIconPalette,
+}, [](SectionBuilder &builder) {
+	BuildMataAvatarShapeSection(builder);
+});
+
+const auto kMataGhostMeta = BuildHelper({
+	.id = MataGhost::Id(),
+	.parentId = Mata::Id(),
+	.title = &tr::lng_mata_ghost,
+	.icon = &st::menuIconLock,
+}, [](SectionBuilder &builder) {
+	BuildMataGhostSection(builder);
+});
+
+const auto kMataMeta = BuildHelper({
+	.id = Mata::Id(),
+	.parentId = MainId(),
+	.title = &tr::lng_mata_settings,
+	.icon = &st::menuIconPalette,
+}, [](SectionBuilder &builder) {
+	builder.addSkip();
+	builder.addSectionButton({
+		.title = tr::lng_mata_appearance(),
+		.targetSection = MataAppearance::Id(),
+		.icon = { &st::menuIconPalette },
+	});
+	builder.addSectionButton({
+		.title = tr::lng_mata_ghost(),
+		.targetSection = MataGhost::Id(),
+		.icon = { &st::menuIconLock },
+	});
+	builder.addSkip();
+});
+
+MataAppearance::MataAppearance(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kMataAppearanceMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> MataAppearance::title() {
+	return tr::lng_mata_appearance();
+}
+
+MataGhost::MataGhost(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kMataGhostMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> MataGhost::title() {
+	return tr::lng_mata_ghost();
+}
+
+Mata::Mata(
+	QWidget *parent,
+	not_null<Window::SessionController*> controller)
+: Section(parent, controller) {
+	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+	build(content, kMataMeta.build);
+	Ui::ResizeFitChild(this, content);
+}
+
+rpl::producer<QString> Mata::title() {
+	return tr::lng_mata_settings();
 }
 
 class Chat : public Section<Chat> {
@@ -2548,6 +2723,10 @@ void SetupThemeSettings(
 	}
 
 	Ui::AddSkip(container, st::settingsCheckboxesSkip);
+}
+
+Type MataId() {
+	return Mata::Id();
 }
 
 Type ChatId() {

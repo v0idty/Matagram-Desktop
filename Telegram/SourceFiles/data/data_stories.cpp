@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "base/options.h"
 #include "data/data_stories.h"
 
 #include "apiwrap.h"
@@ -29,6 +30,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_account.h"
 
 namespace Data {
+
+base::options::toggle OptionMataGhostStories({
+	.id = "mata-ghost-stories",
+	.name = "MataGram: view stories unnoticed",
+});
 namespace {
 
 constexpr auto kMaxResolveTogether = 100;
@@ -1496,6 +1502,10 @@ void Stories::checkQuitPreventFinished() {
 }
 
 void Stories::sendMarkAsReadRequests() {
+	if (OptionMataGhostStories.value()) {
+		_markReadPending.clear();
+		return;
+	}
 	_markReadTimer.cancel();
 	for (auto i = begin(_markReadPending); i != end(_markReadPending);) {
 		const auto [peerId, tillId] = *i;
@@ -1509,6 +1519,10 @@ void Stories::sendMarkAsReadRequests() {
 }
 
 void Stories::sendIncrementViewsRequests() {
+	if (OptionMataGhostStories.value()) {
+		_incrementViewsPending.clear();
+		return;
+	}
 	if (_incrementViewsPending.empty()) {
 		return;
 	}

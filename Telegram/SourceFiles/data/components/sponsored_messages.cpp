@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "base/options.h"
 #include "data/components/sponsored_messages.h"
 
 #include "api/api_peer_search.h" // SponsoredSearchResult
@@ -25,6 +26,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/sponsored_message_bar.h"
 
 namespace Data {
+
+base::options::toggle OptionMataNoAds({
+	.id = "mata-no-ads",
+	.name = "MataGram: hide ads",
+});
 namespace {
 
 constexpr auto kMs = crl::time(1000);
@@ -313,6 +319,9 @@ HistoryItem *SponsoredMessages::injectItem(
 }
 
 bool SponsoredMessages::canHaveFor(not_null<History*> history) const {
+	if (OptionMataNoAds.value()) {
+		return false;
+	}
 	if (history->peer->isChannel()) {
 		return true;
 	} else if (const auto user = history->peer->asUser()) {

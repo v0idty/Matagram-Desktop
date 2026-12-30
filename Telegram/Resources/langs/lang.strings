@@ -9920,3 +9920,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_agent_key_missing" = "Connect an API key for this provider first.";
 
 // Keys finished
+"lng_mata_settings" = "Настройки MataGram";
+"lng_mata_appearance" = "Внешний вид";
+"lng_mata_ghost" = "Призрак";

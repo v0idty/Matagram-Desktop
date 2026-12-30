@@ -367,6 +367,13 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	const auto controller = builder.controller();
 	const auto showOther = builder.showOther();
 
+	builder.addSectionButton({
+		.title = tr::lng_mata_settings(),
+		.targetSection = MataId(),
+		.icon = { &st::menuIconPalette },
+		.keywords = { u"matagram"_q, u"avatar"_q, u"ghost"_q },
+	});
+
 	if (!session->supportMode()) {
 		builder.addButton({
 			.title = tr::lng_settings_my_account(),
