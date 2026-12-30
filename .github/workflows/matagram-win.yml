@@ -108,6 +108,14 @@ jobs:
           Get-PSDrive C
           exit 0
 
+      # The compiler ran out of memory (C1060), so give Windows more swap.
+      - name: Enlarge pagefile
+        uses: al-cheb/configure-pagefile-action@v1.4
+        with:
+          minimum-size: 8GB
+          maximum-size: 24GB
+          disk-root: "C:"
+
       - name: Build
         env:
           API_ID: ${{ secrets.API_ID }}
@@ -117,7 +125,7 @@ jobs:
           set "API=-D TDESKTOP_API_TEST=ON"
           if defined API_ID set "API=-D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%"
           call configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D CMAKE_EXE_LINKER_FLAGS_DEBUG=/DEBUG:NONE -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
-          cmake --build ..\out --config Debug --parallel
+          cmake --build ..\out --config Debug --parallel 2 -- /p:CL_MPCount=3
 
       - name: Collect exe
         run: |
