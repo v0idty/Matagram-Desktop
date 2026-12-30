@@ -18,6 +18,7 @@ jobs:
         run: |
           Remove-Item "C:\Android", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "C:\ghcup", "C:\vcpkg", "C:\Program Files\LLVM" -Recurse -Force -ErrorAction SilentlyContinue
           Remove-Item "C:\hostedtoolcache\windows\CodeQL", "C:\hostedtoolcache\windows\go", "C:\hostedtoolcache\windows\Java_Temurin-Hotspot_jdk" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\hostedtoolcache\windows\Ruby", "C:\hostedtoolcache\windows\PyPy", "C:\Strawberry", "C:\mingw64", "C:\mingw32", "C:\rtools45", "C:\Julia", "C:\Program Files (x86)\Android", "C:\Program Files\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\Microsoft SQL Server" -Recurse -Force -ErrorAction SilentlyContinue
           Get-PSDrive C
           exit 0
 
@@ -102,9 +103,11 @@ jobs:
       - name: Clean library intermediates
         shell: pwsh
         run: |
-          Get-ChildItem "$env:LibrariesPath\*" -Recurse -File -Include *.obj,*.pch,*.ilk -ErrorAction SilentlyContinue |
+          Get-ChildItem "$env:LibrariesPath\*" -Recurse -File -Include *.obj,*.pch,*.ilk,*.pdb -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -notmatch '\\Qt-\d|objects-' } |
             Remove-Item -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "$env:LibrariesPath\*" -Recurse -Directory -Force -Filter .git -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
           Get-PSDrive C
           exit 0
 
@@ -113,7 +116,7 @@ jobs:
         uses: al-cheb/configure-pagefile-action@v1.4
         with:
           minimum-size: 8GB
-          maximum-size: 24GB
+          maximum-size: 16GB
           disk-root: "C:"
 
       - name: Build
@@ -121,11 +124,21 @@ jobs:
           API_ID: ${{ secrets.API_ID }}
           API_HASH: ${{ secrets.API_HASH }}
         run: |
+          rem NTFS compression: new object files in out take several times less disk space.
+          mkdir %userprofile%\TBuild\tdesktop\out
+          compact /c /q %userprofile%\TBuild\tdesktop\out
           cd %TBUILD%\tdesktop\Telegram
           set "API=-D TDESKTOP_API_TEST=ON"
           if defined API_ID set "API=-D TDESKTOP_API_ID=%API_ID% -D TDESKTOP_API_HASH=%API_HASH%"
           call configure.bat x64 %API% -D CMAKE_CONFIGURATION_TYPES=Debug -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= -D CMAKE_EXE_LINKER_FLAGS_DEBUG=/DEBUG:NONE -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON
           cmake --build ..\out --config Debug --parallel 2 -- /p:CL_MPCount=3
+
+      - name: Disk usage
+        if: always()
+        shell: pwsh
+        run: |
+          Get-PSDrive -PSProvider FileSystem
+          exit 0
 
       - name: Collect exe
         run: |
