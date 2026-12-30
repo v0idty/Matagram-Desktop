@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_text_entities.h"
 #include "apiwrap.h"
+#include "base/options.h"
 #include "base/random.h"
 #include "base/unixtime.h"
 #include "core/application.h"
@@ -42,7 +43,16 @@ namespace {
 constexpr auto kReadRequestTimeout = 3 * crl::time(1000);
 constexpr auto kReportDeliveriesPerRequest = 50;
 
+base::options::toggle OptionMataGhostRead({
+	.id = kOptionMataGhostRead,
+	.name = "MataGram: don't send read receipts",
+	.description = "Chats are marked as read only on this computer. "
+		"Unread counters may come back after a restart.",
+});
+
 } // namespace
+
+const char kOptionMataGhostRead[] = "mata-ghost-read";
 
 MTPInputReplyTo ReplyToForMTP(
 		not_null<History*> history,
@@ -794,6 +804,12 @@ void Histories::sendReadRequests() {
 
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
+
+	if (OptionMataGhostRead.value()) {
+		state.willReadTill = 0;
+		state.willReadWhen = 0;
+		return;
+	}
 
 	const auto tillId = state.sentReadTill = base::take(state.willReadTill);
 	state.willReadWhen = 0;

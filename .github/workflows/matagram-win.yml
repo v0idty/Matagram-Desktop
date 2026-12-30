@@ -32,6 +32,12 @@ jobs:
           submodules: recursive
           path: TBuild\tdesktop
 
+      - name: MataGram branding
+        shell: bash
+        run: |
+          python -m pip install pillow
+          python "$TBUILD/tdesktop/tools/mata_brand.py" "$TBUILD/tdesktop"
+
       - name: First set up
         shell: bash
         run: |

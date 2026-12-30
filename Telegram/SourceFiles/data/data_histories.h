@@ -25,6 +25,8 @@ struct Response;
 
 namespace Data {
 
+extern const char kOptionMataGhostRead[];
+
 class Session;
 class Folder;
 struct WebPageDraft;
